@@ -1,0 +1,3 @@
+# local secrets — never commit the Hostinger token
+.env
+.env.local
