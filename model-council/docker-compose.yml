@@ -1,0 +1,77 @@
+name: model-council
+
+services:
+  model-council:
+    build: .
+    container_name: model-council
+    depends_on:
+      - litellm
+    ports:
+      - "8080:8080"
+    environment:
+      LITELLM_BASE_URL: http://litellm:4000
+      LITELLM_API_KEY: ${LITELLM_API_KEY:-sk-master-change-me}
+      COUNCIL_MODELS: ${COUNCIL_MODELS:-claude,gemini,gpt}
+      CRITIC_MODEL: ${CRITIC_MODEL:-claude}
+      SYNTHESIZER_MODEL: ${SYNTHESIZER_MODEL:-gpt}
+      REQUEST_TIMEOUT_SECONDS: ${REQUEST_TIMEOUT_SECONDS:-120}
+      LANGFUSE_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:-}
+      LANGFUSE_SECRET_KEY: ${LANGFUSE_SECRET_KEY:-}
+      LANGFUSE_HOST: ${LANGFUSE_HOST:-http://langfuse-web:3000}
+    networks:
+      - council-net
+    restart: unless-stopped
+
+  litellm:
+    image: ghcr.io/berriai/litellm:main-stable
+    container_name: litellm
+    command: ["--config", "/app/config.yaml", "--port", "4000"]
+    volumes:
+      - ./litellm-config.yaml:/app/config.yaml:ro
+    ports:
+      - "4000:4000"
+    environment:
+      LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY:-sk-master-change-me}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+    networks:
+      - council-net
+    restart: unless-stopped
+
+  langfuse-web:
+    image: langfuse/langfuse:2
+    container_name: langfuse-web
+    depends_on:
+      - langfuse-postgres
+    ports:
+      - "3000:3000"
+    environment:
+      DATABASE_URL: postgresql://${LANGFUSE_DB_USER:-langfuse}:${LANGFUSE_DB_PASSWORD:-change-me-too}@langfuse-postgres:5432/${LANGFUSE_DB_NAME:-langfuse}
+      NEXTAUTH_URL: http://localhost:3000
+      NEXTAUTH_SECRET: ${LANGFUSE_NEXTAUTH_SECRET:-change-me-nextauth-secret}
+      SALT: ${LANGFUSE_SALT:-change-me-salt}
+      TELEMETRY_ENABLED: "false"
+    networks:
+      - council-net
+    restart: unless-stopped
+
+  langfuse-postgres:
+    image: postgres:16-alpine
+    container_name: langfuse-postgres
+    environment:
+      POSTGRES_USER: ${LANGFUSE_DB_USER:-langfuse}
+      POSTGRES_PASSWORD: ${LANGFUSE_DB_PASSWORD:-change-me-too}
+      POSTGRES_DB: ${LANGFUSE_DB_NAME:-langfuse}
+    volumes:
+      - langfuse-pg-data:/var/lib/postgresql/data
+    networks:
+      - council-net
+    restart: unless-stopped
+
+networks:
+  council-net:
+    driver: bridge
+
+volumes:
+  langfuse-pg-data:
